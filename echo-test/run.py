@@ -1,13 +1,14 @@
 """Find local songs in the app and look at each screen."""
 import subprocess, time, glob, re, wave, struct, math, os
-OUT = "out"; P = "echo.music.iad1tya"; N = [0]
+OUT = "out"; P = "echo.music.iad1tya"; N = [0]; TAG = ["x"]; LOG = open("out/result.txt", "w")
+def say(*a): print(*a); print(*a, file=LOG, flush=True)
 def adb(*a, t=60):
     try: return subprocess.run(["adb", *a], capture_output=True, timeout=t)
     except subprocess.TimeoutExpired: return None
 def sh(c, t=60):
     r = adb("shell", c, t=t); return r.stdout.decode(errors="ignore") + r.stderr.decode(errors="ignore") if r else "timeout"
 def look(name):
-    N[0] += 1; n = f"{N[0]:02d}-{name}"
+    N[0] += 1; n = f"{TAG[0]}-{N[0]:02d}-{name}"
     r = adb("exec-out", "screencap", "-p")
     if r: open(f"{OUT}/{n}.png", "wb").write(r.stdout)
     sh("rm -f /sdcard/u.xml"); sh("uiautomator dump /sdcard/u.xml", 40)
@@ -18,8 +19,8 @@ def tap(nodes, *want, long=False, nth=0):
         hits = [n for n in nodes if w.lower() in (n.get("text", "").lower(), n.get("content-desc", "").lower())]
         if len(hits) > nth:
             a, b, c, d = map(int, re.findall(r"\d+", hits[nth]["bounds"])); x, y = (a + c) // 2, (b + d) // 2
-            sh(f"input swipe {x} {y} {x} {y} 900" if long else f"input tap {x} {y}"); print("tap", w, x, y); time.sleep(3); return True
-    print("NOT FOUND", want); return False
+            sh(f"input swipe {x} {y} {x} {y} 900" if long else f"input tap {x} {y}"); say("tap", w, x, y); time.sleep(3); return True
+    say("NOT FOUND", want); return False
 def songs():
     for k, name in enumerate(("Alpha", "Bravo", "Charlie")):
         with wave.open(f"{name}.wav", "wb") as w:
@@ -27,18 +28,50 @@ def songs():
             w.writeframes(b"".join(struct.pack("<h", int(3000 * math.sin(i * (330 + 110 * k) * 6.28318 / 8000))) for i in range(8000 * 240)))
         adb("push", f"{name}.wav", f"/sdcard/Music/{name}.wav", t=120)
     print(sh("content call --uri content://media --method scan_volume --arg external_primary"))
-def main():
-    print(adb("install", "-g", glob.glob("apks/before/*.apk")[0], t=300)); songs()
-    sh(f"monkey -p {P} -c android.intent.category.LAUNCHER 1"); time.sleep(35)
+
+def texts(nodes): return [n.get("text") for n in nodes if n.get("text")]
+def crashes():
+    return [l for l in sh("logcat -d").splitlines() if "was already used" in l or "FATAL EXCEPTION" in l]
+def hold_swipe(x1, x2, y, name):
+    """Drag, stop half way for a picture, then finish."""
+    sh(f"input motionevent DOWN {x1} {y}"); mid = (x1 + x2) // 2
+    for k in range(1, 9): sh(f"input motionevent MOVE {x1 + (mid - x1) * k // 8} {y}")
+    r = adb("exec-out", "screencap", "-p"); open(f"{OUT}/{TAG[0]}-half-{name}.png", "wb").write(r.stdout)
+    for k in range(1, 7): sh(f"input motionevent MOVE {mid + (x2 - mid) * k // 6} {y}")
+    sh(f"input motionevent UP {x2} {y}"); time.sleep(3)
+def state(what):
+    pid = sh(f"pidof {PKG[0]}").strip(); c = crashes()
+    say(TAG[0], what, "| running:", bool(pid), "| same process:", pid == PID[0], "| crash lines:", c[:2])
+PKG = [""]; PID = [""]
+def run(tag, apk, pkg):
+    TAG[0] = tag; N[0] = 0; PKG[0] = pkg
+    r = adb("install", "-g", apk, t=300); say(tag, "install", r.stdout[-60:], r.stderr[-200:]); adb("logcat", "-c")
+    sh(f"monkey -p {pkg} -c android.intent.category.LAUNCHER 1"); time.sleep(40)
     for _ in range(3): sh("input swipe 540 1900 540 600 300"); time.sleep(1)
-    n = look("welcome"); tap(n, "Continue"); time.sleep(5)
-    n = look("home"); tap(n, "Library"); time.sleep(4)
-    n = look("library"); tap(n, "Local", "Local songs"); time.sleep(4)
-    n = look("local"); tap(n, "Scan device", "Scan local songs", "Settings", "Scan") ; time.sleep(8)
-    n = look("scan"); tap(n, "Scan device", "Scan", "Scan local songs"); time.sleep(8)
-    n = look("scanned"); sh("input keyevent 4"); time.sleep(3)
-    n = look("back"); tap(n, "Alpha"); time.sleep(5)
-    n = look("playing"); tap(n, "Alpha", long=True); time.sleep(2)
-    look("menu")
-try: main()
-finally: open(f"{OUT}/logcat.txt", "w").write(sh("logcat -d -v time *:W")[-300000:])
+    n = look("welcome"); tap(n, "Continue"); time.sleep(4)
+    n = look("home"); tap(n, "Library"); n = look("library"); tap(n, "Local")
+    n = look("local"); tap(n, "Scan device"); time.sleep(6)
+    n = look("songs"); tap(n, "Alpha"); time.sleep(4)
+    n = look("playing"); tap(n, "Alpha", long=True); n = look("menu"); tap(n, "Play next"); time.sleep(2)
+    n = look("queued")
+    if "Local" not in texts(n): say("screen texts", texts(n))
+    PID[0] = sh(f"pidof {pkg}").strip()
+    rec = subprocess.Popen(["adb", "shell", "screenrecord --bit-rate 3000000 --size 540x1200 --time-limit 100 /sdcard/v.mp4"]); time.sleep(2)
+    h = [m for m in n if m.get("text") == "Alpha"]
+    b = list(map(int, re.findall(r"\d+", h[-1]["bounds"]))) if h else [0, 2200, 1080, 2300]
+    say("mini player at", b); y = (b[1] + b[3]) // 2
+    sh(f"input swipe 540 {y} 540 500 500"); time.sleep(4); n = look("player"); say("player texts", texts(n))
+    hold_swipe(950, 130, 900, "repeat"); state("after swiping between the two copies"); look("after-swipe-1")
+    if sh(f"pidof {pkg}").strip() == PID[0]:
+        for k, (a, c) in enumerate(((130, 950), (950, 130), (950, 130), (130, 950))):
+            hold_swipe(a, c, 900, f"more{k}"); state(f"extra swipe {k}")
+            say("  song shown", [t for t in texts(look(f"more{k}")) if t in ("Alpha", "Bravo", "Charlie")])
+        for q in range(6): sh("input swipe 950 900 130 900 1200"); time.sleep(1); sh("input swipe 130 900 950 900 1200"); time.sleep(1)
+        state("after 12 more slow swipes"); look("end")
+    sh("pkill -INT screenrecord"); time.sleep(4); adb("pull", "/sdcard/v.mp4", f"{OUT}/{tag}.mp4")
+    open(f"{OUT}/{tag}-logcat.txt", "w").write(sh("logcat -d -v time *:E")[-200000:]); sh(f"am force-stop {pkg}")
+songs()
+for tag, pkg in (("before", "echo.music.iad1tya"), ("after", "echo.music.iad1tya.debug")):
+    f = glob.glob(f"apks/{tag}/*.apk")
+    try: run(tag, f[0], pkg) if f else say("no apk", tag)
+    except Exception as e: say("script error", tag, repr(e))
