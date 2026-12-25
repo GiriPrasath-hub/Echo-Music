@@ -29,6 +29,12 @@ def songs():
         adb("push", f"{name}.wav", f"/sdcard/Music/{name}.wav", t=120)
 
 def texts(nodes): return [n.get("text") for n in nodes if n.get("text")]
+def wait_tap(*want):
+    for _ in range(10):
+        n = look(want[0].replace(" ", "-").lower())
+        try: return tap(n, *want)
+        except RuntimeError: time.sleep(4)
+    raise RuntimeError(f"never appeared: {want}")
 def crashes():
     return [l for l in sh("logcat -d").splitlines() if "was already used" in l or "FATAL EXCEPTION" in l]
 def hold_swipe(x1, x2, y, name):
@@ -46,16 +52,15 @@ def run(tag, apk, pkg):
     TAG[0] = tag; N[0] = 0; PKG[0] = pkg
     r = adb("install", "-g", apk, t=300); say(tag, "install", r.stdout[-60:], r.stderr[-200:]); adb("logcat", "-c")
     sh(f"monkey -p {pkg} -c android.intent.category.LAUNCHER 1"); time.sleep(40)
-    for _ in range(3): sh("input swipe 540 1900 540 600 300"); time.sleep(1)
-    n = look("welcome"); tap(n, "Continue"); time.sleep(4)
-    for _ in range(5):
-        n = look("home")
-        if any(m.get("content-desc") == "Library" or m.get("text") == "Library" for m in n): break
+    for _ in range(12):
+        n = look("start"); t = " ".join(texts(n))
+        if "responding" in t: tap(n, "Wait"); continue
+        if "Continue" in texts(n): tap(n, "Continue"); break
+        if n: sh("input swipe 540 1900 540 600 300")
         time.sleep(5)
-    tap(n, "Library"); n = look("library"); tap(n, "Local")
-    n = look("local"); tap(n, "Scan device"); time.sleep(6)
-    n = look("songs"); tap(n, "Alpha"); time.sleep(4)
-    n = look("playing"); tap(n, "Alpha", long=True); n = look("menu"); tap(n, "Play next"); time.sleep(2)
+    wait_tap("Library"); wait_tap("Local"); wait_tap("Scan device"); time.sleep(6)
+    wait_tap("Alpha"); time.sleep(4)
+    n = look("playing"); tap(n, "Alpha", long=True); wait_tap("Play next"); time.sleep(2)
     n = look("queued")
     if "Local" not in texts(n): say("screen texts", texts(n))
     PID[0] = sh(f"pidof {pkg}").strip()
@@ -73,6 +78,7 @@ def run(tag, apk, pkg):
         state("after 12 more slow swipes"); look("end")
     sh("pkill -INT screenrecord"); time.sleep(4); adb("pull", "/sdcard/v.mp4", f"{OUT}/{tag}.mp4")
     open(f"{OUT}/{tag}-logcat.txt", "w").write(sh("logcat -d -v time *:E")[-200000:]); sh(f"am force-stop {pkg}")
+sh("settings put global hide_error_dialogs 1")
 songs()
 for _ in range(20):
     for f in ("Alpha", "Bravo", "Charlie"):
