@@ -41,3 +41,20 @@ jobs:
           git init -q -b test-results && git add -A
           git -c user.name=test -c user.email=test@localhost commit -qm "Emulator results"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" test-results
+  style:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - uses: actions/setup-java@v6
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: gradle
+      - name: Format and show changes in the fixed files only
+        run: |
+          chmod +x gradlew
+          ./gradlew spotlessApply || true
+          git diff -- app/src/main/kotlin/com/music/echo/ui/player/Thumbnail.kt app/src/test/kotlin/com/music/echo/ui/player/ThumbnailKeysTest.kt | tee /tmp/d
+          test ! -s /tmp/d
