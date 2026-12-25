@@ -1,0 +1,46 @@
+# Test branch only. Not part of the pull request.
+name: Test build
+on:
+  push:
+    branches: [ "test-build-890" ]
+    paths: [ "app/**", ".github/workflows/test-build.yml" ]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - uses: actions/setup-java@v6
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: gradle
+      - name: Install NDK
+        run: |
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
+          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --install "ndk;28.2.13676358" || true
+      - name: Build APK
+        run: |
+          mkdir -p "$HOME/.android"
+          keytool -genkeypair -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey -keypass android -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -validity 10000
+          chmod +x gradlew
+          ./gradlew assembleUniversalFossDebug
+      - name: Publish test APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          apk=$(find app/build/outputs/apk -name '*.apk' | head -1)
+          cp "$apk" echo-music-fix-890-test.apk
+          ls -la echo-music-fix-890-test.apk
+          gh release delete fix-890-test --yes --cleanup-tag || true
+          gh release create fix-890-test echo-music-fix-890-test.apk --prerelease --target "$GITHUB_SHA" --title "Test build for issue 890" --notes "Debug build for testing one crash fix. Not an official Echo Music release."
+      - name: Code style
+        if: always()
+        run: ./gradlew spotlessCheck
+      - name: Unit tests
+        if: always()
+        run: ./gradlew :playback:testGmsDebugUnitTest :core:testDebugUnitTest :lyrics:testDebugUnitTest :app:testUniversalGmsDebugUnitTest
