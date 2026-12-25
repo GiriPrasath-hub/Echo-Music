@@ -27,7 +27,6 @@ def songs():
             w.setnchannels(1); w.setsampwidth(2); w.setframerate(8000)
             w.writeframes(b"".join(struct.pack("<h", int(3000 * math.sin(i * (330 + 110 * k) * 6.28318 / 8000))) for i in range(8000 * 240)))
         adb("push", f"{name}.wav", f"/sdcard/Music/{name}.wav", t=120)
-    print(sh("content call --uri content://media --method scan_volume --arg external_primary"))
 
 def texts(nodes): return [n.get("text") for n in nodes if n.get("text")]
 def crashes():
@@ -49,7 +48,11 @@ def run(tag, apk, pkg):
     sh(f"monkey -p {pkg} -c android.intent.category.LAUNCHER 1"); time.sleep(40)
     for _ in range(3): sh("input swipe 540 1900 540 600 300"); time.sleep(1)
     n = look("welcome"); tap(n, "Continue"); time.sleep(4)
-    n = look("home"); tap(n, "Library"); n = look("library"); tap(n, "Local")
+    for _ in range(5):
+        n = look("home")
+        if any(m.get("content-desc") == "Library" or m.get("text") == "Library" for m in n): break
+        time.sleep(5)
+    tap(n, "Library"); n = look("library"); tap(n, "Local")
     n = look("local"); tap(n, "Scan device"); time.sleep(6)
     n = look("songs"); tap(n, "Alpha"); time.sleep(4)
     n = look("playing"); tap(n, "Alpha", long=True); n = look("menu"); tap(n, "Play next"); time.sleep(2)
@@ -72,7 +75,10 @@ def run(tag, apk, pkg):
     open(f"{OUT}/{tag}-logcat.txt", "w").write(sh("logcat -d -v time *:E")[-200000:]); sh(f"am force-stop {pkg}")
 songs()
 for _ in range(20):
-    sh("content call --uri content://media --method scan_volume --arg external_primary"); time.sleep(3)
+    for f in ("Alpha", "Bravo", "Charlie"):
+        sh(f"content call --uri content://media --method scan_file --arg /storage/emulated/0/Music/{f}.wav")
+        sh(f"am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///storage/emulated/0/Music/{f}.wav")
+    time.sleep(3); say(sh("ls -la /sdcard/Music").strip())
     q = sh("content query --uri content://media/external/audio/media --projection title")
     if all(x in q for x in ("Alpha", "Bravo", "Charlie")): break
 say("indexed songs:", q.strip())
