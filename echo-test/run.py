@@ -60,7 +60,8 @@ def run(tag, apk, pkg):
         time.sleep(5)
     wait_tap("Library"); wait_tap("Local"); wait_tap("Scan device"); time.sleep(6)
     wait_tap("Alpha"); time.sleep(4)
-    n = look("playing"); tap(n, "Alpha", long=True); wait_tap("Play next"); time.sleep(2)
+    n = look("playing"); row = [m for m in n if m.get("text") == "Alpha"][0]; ry = int(re.findall(r"\d+", row["bounds"])[1]) + 45
+    sh(f"input tap 932 {ry}"); time.sleep(3); wait_tap("Play next"); time.sleep(2)
     n = look("queued")
     if "Local" not in texts(n): say("screen texts", texts(n))
     PID[0] = sh(f"pidof {pkg}").strip()
