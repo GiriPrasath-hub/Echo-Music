@@ -1,0 +1,2 @@
+apks/before/Echo.Music.apk
+apks/after/echo-music-fix-890-test.apk

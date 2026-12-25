@@ -1,0 +1,38 @@
+total 11276
+drwxrws--- 2 u0_a172 media_rw    4096 2026-12-25 18:37 .thumbnails
+-rw-rw---- 1 u0_a172 media_rw 3840044 2026-12-25 18:37 Alpha.wav
+-rw-rw---- 1 u0_a172 media_rw 3840044 2026-12-25 18:37 Bravo.wav
+-rw-rw---- 1 u0_a172 media_rw 3840044 2026-12-25 18:37 Charlie.wav
+indexed songs: Row: 0 title=Alpha
+Row: 1 title=Bravo
+Row: 2 title=Charlie
+after install b'Performing Streamed Install\nSuccess\n' b''
+tap Continue 540 2155
+tap Library 737 2220
+tap Local 322 1070
+tap Scan device 574 1335
+list order ['Charlie', 'Bravo', 'Alpha']
+tap Charlie 334 829
+start ['Charlie'] expected Charlie
+swipe next | shown ['Bravo'] | expected Bravo | OK
+swipe next | shown ['Alpha'] | expected Alpha | OK
+swipe previous | shown ['Bravo'] | expected Bravo | OK
+swipe previous | shown ['Charlie'] | expected Charlie | OK
+swipe next | shown ['Bravo'] | expected Bravo | OK
+swipe previous | shown ['Charlie'] | expected Charlie | OK
+after after swiping between different songs | running: True | same process: True | crash lines: []
+before install b'Performing Streamed Install\nSuccess\n' b''
+tap Continue 540 2155
+tap Library 737 2220
+tap Local 322 1070
+tap Scan device 574 1335
+list order ['Charlie', 'Bravo', 'Alpha']
+tap Charlie 334 829
+start ['Charlie'] expected Charlie
+swipe next | shown ['Bravo'] | expected Bravo | OK
+swipe next | shown ['Alpha'] | expected Alpha | OK
+swipe previous | shown ['Bravo'] | expected Bravo | OK
+swipe previous | shown ['Charlie'] | expected Charlie | OK
+swipe next | shown ['Bravo'] | expected Bravo | OK
+swipe previous | shown ['Charlie'] | expected Charlie | OK
+before after swiping between different songs | running: True | same process: True | crash lines: []
