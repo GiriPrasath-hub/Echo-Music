@@ -59,24 +59,19 @@ def run(tag, apk, pkg):
         if n: sh("input swipe 540 1900 540 600 300")
         time.sleep(5)
     wait_tap("Library"); wait_tap("Local"); wait_tap("Scan device"); time.sleep(6)
-    wait_tap("Alpha"); time.sleep(4)
-    n = look("playing"); row = [m for m in n if m.get("text") == "Alpha"][0]; ry = int(re.findall(r"\d+", row["bounds"])[1]) + 45
-    sh(f"input tap 932 {ry}"); time.sleep(3); wait_tap("Play next"); time.sleep(2)
-    n = look("queued")
-    if "Local" not in texts(n): say("screen texts", texts(n))
-    PID[0] = sh(f"pidof {pkg}").strip()
+    order = [t for t in texts(look("list")) if t in ("Alpha", "Bravo", "Charlie")]; say("list order", order)
+    wait_tap(order[0]); time.sleep(4); n = look("playing"); PID[0] = sh(f"pidof {pkg}").strip()
+    h = [m for m in n if m.get("text") == order[0]]; b = list(map(int, re.findall(r"\d+", h[-1]["bounds"]))); y = (b[1] + b[3]) // 2
+    sh(f"input swipe 540 {y} 540 500 500"); time.sleep(4)
     rec = subprocess.Popen(["adb", "shell", "screenrecord --bit-rate 3000000 --size 540x1200 --time-limit 100 /sdcard/v.mp4"]); time.sleep(2)
-    h = [m for m in n if m.get("text") == "Alpha"]
-    b = list(map(int, re.findall(r"\d+", h[-1]["bounds"]))) if h else [0, 2200, 1080, 2300]
-    say("mini player at", b); y = (b[1] + b[3]) // 2
-    sh(f"input swipe 540 {y} 540 500 500"); time.sleep(4); n = look("player"); say("player texts", texts(n))
-    hold_swipe(950, 130, 900, "repeat"); state("after swiping between the two copies"); look("after-swipe-1")
-    if sh(f"pidof {pkg}").strip() == PID[0]:
-        for k, (a, c) in enumerate(((130, 950), (950, 130), (950, 130), (130, 950))):
-            hold_swipe(a, c, 900, f"more{k}"); state(f"extra swipe {k}")
-            say("  song shown", [t for t in texts(look(f"more{k}")) if t in ("Alpha", "Bravo", "Charlie")])
-        for q in range(6): sh("input swipe 950 900 130 900 1200"); time.sleep(1); sh("input swipe 130 900 950 900 1200"); time.sleep(1)
-        state("after 12 more slow swipes"); look("end")
+    at = 0
+    def shown(): return [t for t in texts(look("song")) if t in order][:1]
+    say("start", shown(), "expected", order[0])
+    for step in (1, 1, -1, -1, 1, -1):
+        a, c = (950, 130) if step == 1 else (130, 950); at += step
+        hold_swipe(a, c, 900, f"{N[0]}"); got = shown()
+        say("swipe", "next" if step == 1 else "previous", "| shown", got, "| expected", order[at], "| OK" if got == [order[at]] else "| WRONG")
+    state("after swiping between different songs")
     sh("pkill -INT screenrecord"); time.sleep(4); adb("pull", "/sdcard/v.mp4", f"{OUT}/{tag}.mp4")
     open(f"{OUT}/{tag}-logcat.txt", "w").write(sh("logcat -d -v time *:E")[-200000:]); sh(f"am force-stop {pkg}")
 sh("settings put global hide_error_dialogs 1")
@@ -89,7 +84,7 @@ for _ in range(20):
     q = sh("content query --uri content://media/external/audio/media --projection title")
     if all(x in q for x in ("Alpha", "Bravo", "Charlie")): break
 say("indexed songs:", q.strip())
-for tag, pkg in (("before", "echo.music.iad1tya"), ("after", "echo.music.iad1tya.debug")):
+for tag, pkg in (("after", "echo.music.iad1tya.debug"), ("before", "echo.music.iad1tya")):
     f = glob.glob(f"apks/{tag}/*.apk")
     try: run(tag, f[0], pkg) if f else say("no apk", tag)
     except Exception as e: say("script error", tag, repr(e))
