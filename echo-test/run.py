@@ -20,7 +20,7 @@ def tap(nodes, *want, long=False, nth=0):
         if len(hits) > nth:
             a, b, c, d = map(int, re.findall(r"\d+", hits[nth]["bounds"])); x, y = (a + c) // 2, (b + d) // 2
             sh(f"input swipe {x} {y} {x} {y} 900" if long else f"input tap {x} {y}"); say("tap", w, x, y); time.sleep(3); return True
-    say("NOT FOUND", want); return False
+    raise RuntimeError(f"not found: {want}")
 def songs():
     for k, name in enumerate(("Alpha", "Bravo", "Charlie")):
         with wave.open(f"{name}.wav", "wb") as w:
@@ -71,6 +71,11 @@ def run(tag, apk, pkg):
     sh("pkill -INT screenrecord"); time.sleep(4); adb("pull", "/sdcard/v.mp4", f"{OUT}/{tag}.mp4")
     open(f"{OUT}/{tag}-logcat.txt", "w").write(sh("logcat -d -v time *:E")[-200000:]); sh(f"am force-stop {pkg}")
 songs()
+for _ in range(20):
+    sh("content call --uri content://media --method scan_volume --arg external_primary"); time.sleep(3)
+    q = sh("content query --uri content://media/external/audio/media --projection title")
+    if all(x in q for x in ("Alpha", "Bravo", "Charlie")): break
+say("indexed songs:", q.strip())
 for tag, pkg in (("before", "echo.music.iad1tya"), ("after", "echo.music.iad1tya.debug")):
     f = glob.glob(f"apks/{tag}/*.apk")
     try: run(tag, f[0], pkg) if f else say("no apk", tag)
